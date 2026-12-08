@@ -3,7 +3,10 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { ConfigurationPage } from './page-models/configuration-page';
 import { Navigation } from './page-models/navigation';
-import { WelcomeBackPanel } from './page-models/welcome-back';
+import {
+  addPayeeWithHistory,
+  WelcomeBackPanel,
+} from './page-models/welcome-back';
 
 test.describe('Welcome back panel', () => {
   let page: Page;
@@ -200,66 +203,42 @@ test.describe('Welcome back panel', () => {
 
     await expect(review.category('Welcome Back Gym')).toHaveValue('General');
   });
+
+  test('Accept all categorizes the transactions and Undo reverts them', async () => {
+    await addPayeeWithHistory(page, 'Welcome Back Bakery', ['Food']);
+    await addPayeeWithHistory(page, 'Welcome Back Gym', ['General']);
+    await welcomeBack.setLastSeenDaysAgo(8);
+    await welcomeBack.reopenBudget();
+    await expect(welcomeBack.uncategorizedCount).toHaveText(
+      '2 transactions need a category',
+    );
+    const review = await welcomeBack.review();
+
+    await review.acceptAllButton.click();
+
+    await expect(review.categorizedSummary).toHaveText(
+      'Categorized 2 transactions',
+    );
+    await expect(welcomeBack.uncategorizedCount).toBeHidden();
+
+    await review.undoButton.click();
+
+    await expect(review.rows).toHaveCount(2);
+    await expect(review.category('Welcome Back Bakery')).toHaveValue('Food');
+    await expect(welcomeBack.uncategorizedCount).toHaveText(
+      '2 transactions need a category',
+    );
+
+    await review.acceptAllButton.click();
+    await expect(review.categorizedSummary).toHaveText(
+      'Categorized 2 transactions',
+    );
+    await review.doneButton.click();
+
+    await expect(review.locator).toBeHidden();
+    await expect(welcomeBack.uncategorizedCount).toBeHidden();
+  });
 });
-
-/**
- * Adds a payee named `payeeName` with one past transaction per entry in
- * `categoryNames` (in that category), then one uncategorized transaction of
- * -12.34 from them. Returns the payee's id.
- */
-async function addPayeeWithHistory(
-  page: Page,
-  payeeName: string,
-  categoryNames: string[],
-): Promise<string> {
-  return page.evaluate(
-    async ({ payeeName, categoryNames }) => {
-      const $send = (
-        window as unknown as {
-          $send: <T>(type: string, args?: unknown) => Promise<T>;
-        }
-      ).$send;
-      const accounts =
-        await $send<{ id: string; name: string }[]>('accounts-get');
-      const { list: categories } = await $send<{
-        list: { id: string; name: string }[];
-      }>('get-categories');
-      const bankOfAmerica = accounts.find(a => a.name === 'Bank of America');
-      if (!bankOfAmerica) {
-        throw new Error('Missing test account');
-      }
-      const payeeId = await $send<string>('payee-create', { name: payeeName });
-
-      await $send('transactions-batch-update', {
-        added: [
-          ...categoryNames.map((categoryName, i) => {
-            const category = categories.find(c => c.name === categoryName);
-            if (!category) {
-              throw new Error(`Missing test category ${categoryName}`);
-            }
-            return {
-              id: crypto.randomUUID(),
-              account: bankOfAmerica.id,
-              date: `2000-01-${String(i + 1).padStart(2, '0')}`,
-              amount: -1000,
-              payee: payeeId,
-              category: category.id,
-            };
-          }),
-          {
-            id: crypto.randomUUID(),
-            account: bankOfAmerica.id,
-            date: '2000-02-01',
-            amount: -1234,
-            payee: payeeId,
-          },
-        ],
-      });
-      return payeeId;
-    },
-    { payeeName, categoryNames },
-  );
-}
 
 /** Adds a rule that puts every transaction from `payeeId` in `categoryName`. */
 async function addCategoryRuleForPayee(

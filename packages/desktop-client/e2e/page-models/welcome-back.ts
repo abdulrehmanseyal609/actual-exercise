@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 
 import { BudgetPage } from './budget-page';
+import { MobileBudgetPage } from './mobile-budget-page';
 import { WelcomeBackReviewModal } from './welcome-back-review-modal';
 
 const LAST_SEEN_PREF = 'welcomeBack.lastSeen';
@@ -104,6 +105,12 @@ export class WelcomeBackPanel {
     await new BudgetPage(this.page).waitFor();
   }
 
+  /** Like `reopenBudget()`, for the narrow (mobile) layout. */
+  async reopenMobileBudget() {
+    await this.page.reload();
+    await new MobileBudgetPage(this.page).waitFor();
+  }
+
   async goToBudget() {
     await this.budgetLink.click();
 
@@ -145,4 +152,63 @@ export class WelcomeBackPanel {
   async dismiss() {
     await this.dismissButton.click();
   }
+}
+
+/**
+ * Adds a payee named `payeeName` with one past transaction per entry in
+ * `categoryNames` (in that category), then one uncategorized transaction of
+ * -12.34 from them. Returns the payee's id.
+ */
+export async function addPayeeWithHistory(
+  page: Page,
+  payeeName: string,
+  categoryNames: string[],
+): Promise<string> {
+  return page.evaluate(
+    async ({ payeeName, categoryNames }) => {
+      const $send = (
+        window as unknown as {
+          $send: <T>(type: string, args?: unknown) => Promise<T>;
+        }
+      ).$send;
+      const accounts =
+        await $send<{ id: string; name: string }[]>('accounts-get');
+      const { list: categories } = await $send<{
+        list: { id: string; name: string }[];
+      }>('get-categories');
+      const bankOfAmerica = accounts.find(a => a.name === 'Bank of America');
+      if (!bankOfAmerica) {
+        throw new Error('Missing test account');
+      }
+      const payeeId = await $send<string>('payee-create', { name: payeeName });
+
+      await $send('transactions-batch-update', {
+        added: [
+          ...categoryNames.map((categoryName, i) => {
+            const category = categories.find(c => c.name === categoryName);
+            if (!category) {
+              throw new Error(`Missing test category ${categoryName}`);
+            }
+            return {
+              id: crypto.randomUUID(),
+              account: bankOfAmerica.id,
+              date: `2000-01-${String(i + 1).padStart(2, '0')}`,
+              amount: -1000,
+              payee: payeeId,
+              category: category.id,
+            };
+          }),
+          {
+            id: crypto.randomUUID(),
+            account: bankOfAmerica.id,
+            date: '2000-02-01',
+            amount: -1234,
+            payee: payeeId,
+          },
+        ],
+      });
+      return payeeId;
+    },
+    { payeeName, categoryNames },
+  );
 }
