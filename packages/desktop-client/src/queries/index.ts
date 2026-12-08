@@ -45,19 +45,7 @@ export function accountFilter(
     } else if (accountId === 'closed') {
       return { [`${field}.closed`]: true };
     } else if (accountId === 'uncategorized') {
-      return {
-        $and: [
-          uncategorizedTransactionsFilter(),
-          {
-            $or: [
-              {
-                'payee.transfer_acct.offbudget': true,
-                'payee.transfer_acct': null,
-              },
-            ],
-          },
-        ],
-      };
+      return uncategorizedTransactionsFilter();
     } else {
       return { [field]: accountId };
     }
