@@ -7,9 +7,13 @@ import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
+import * as monthUtils from '@actual-app/core/shared/months';
 
+import { useOverspentCategories } from '#hooks/useOverspentCategories';
 import { useSheetValue } from '#hooks/useSheetValue';
 import * as bindings from '#spreadsheet/bindings';
+
+import { WelcomeBackOverspent } from './WelcomeBackOverspent';
 
 type WelcomeBackPanelProps = {
   onDismiss: () => void;
@@ -21,6 +25,15 @@ export function WelcomeBackPanel({ onDismiss }: WelcomeBackPanelProps) {
   const uncategorizedCount: number | null = useSheetValue(
     bindings.uncategorizedCount(),
   );
+  const {
+    categories: overspentCategories,
+    amountsByCategory,
+    isLoading: isLoadingOverspent,
+  } = useOverspentCategories({ month: monthUtils.currentMonth() });
+  const isAllCaughtUp =
+    uncategorizedCount === 0 &&
+    !isLoadingOverspent &&
+    overspentCategories.length === 0;
 
   return (
     <section
@@ -62,6 +75,15 @@ export function WelcomeBackPanel({ onDismiss }: WelcomeBackPanelProps) {
             <Trans count={uncategorizedCount}>
               {{ count: uncategorizedCount }} transactions need a category
             </Trans>
+          </Text>
+        )}
+        <WelcomeBackOverspent
+          categories={overspentCategories}
+          amountsByCategory={amountsByCategory}
+        />
+        {isAllCaughtUp && (
+          <Text data-testid="welcome-back-all-caught-up">
+            <Trans>You're all caught up.</Trans>
           </Text>
         )}
         <Button style={{ alignSelf: 'flex-end' }} onPress={onDismiss}>

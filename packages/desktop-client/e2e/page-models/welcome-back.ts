@@ -9,6 +9,12 @@ export class WelcomeBackPanel {
   readonly page: Page;
   readonly locator: Locator;
   readonly uncategorizedCount: Locator;
+  readonly overspentSection: Locator;
+  readonly overspentCategoryNames: Locator;
+  readonly overspentCategoryAmounts: Locator;
+  readonly moreOverspent: Locator;
+  readonly budgetLink: Locator;
+  readonly allCaughtUp: Locator;
   readonly dismissButton: Locator;
 
   constructor(page: Page) {
@@ -17,6 +23,22 @@ export class WelcomeBackPanel {
     this.uncategorizedCount = this.locator.getByTestId(
       'welcome-back-uncategorized-count',
     );
+    this.overspentSection = this.locator.getByRole('group', {
+      name: 'Overspent this month',
+    });
+    this.overspentCategoryNames = this.overspentSection.getByTestId(
+      'welcome-back-overspent-name',
+    );
+    this.overspentCategoryAmounts = this.overspentSection.getByTestId(
+      'welcome-back-overspent-amount',
+    );
+    this.moreOverspent = this.overspentSection.getByTestId(
+      'welcome-back-overspent-more',
+    );
+    this.budgetLink = this.overspentSection.getByRole('link', {
+      name: 'Go to budget',
+    });
+    this.allCaughtUp = this.locator.getByTestId('welcome-back-all-caught-up');
     this.dismissButton = this.locator.getByRole('button', { name: 'Dismiss' });
   }
 
@@ -77,6 +99,36 @@ export class WelcomeBackPanel {
   async reopenBudget() {
     await this.page.reload();
     await new BudgetPage(this.page).waitFor();
+  }
+
+  async goToBudget() {
+    await this.budgetLink.click();
+
+    const budgetPage = new BudgetPage(this.page);
+    await budgetPage.waitFor({ state: 'visible' });
+    return budgetPage;
+  }
+
+  /**
+   * From the next page load on, records whether the "all caught up" message
+   * ever appears, even for a moment. Read it with `hasShownAllCaughtUp()`.
+   */
+  async watchForAllCaughtUp() {
+    await this.page.addInitScript(() => {
+      new MutationObserver(() => {
+        if (
+          document.querySelector('[data-testid="welcome-back-all-caught-up"]')
+        ) {
+          sessionStorage.setItem('e2e-shown-all-caught-up', 'true');
+        }
+      }).observe(document, { subtree: true, childList: true });
+    });
+  }
+
+  async hasShownAllCaughtUp(): Promise<boolean> {
+    return this.page.evaluate(
+      () => sessionStorage.getItem('e2e-shown-all-caught-up') === 'true',
+    );
   }
 
   async dismiss() {
