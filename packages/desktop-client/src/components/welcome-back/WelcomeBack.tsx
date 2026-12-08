@@ -4,6 +4,7 @@ import * as monthUtils from '@actual-app/core/shared/months';
 
 import { useLocalPref } from '#hooks/useLocalPref';
 
+import { parseLastSeen } from './parseLastSeen';
 import { shouldShowWelcomeBack } from './shouldShowWelcomeBack';
 import { WelcomeBackPanel } from './WelcomeBackPanel';
 
@@ -13,7 +14,9 @@ import { WelcomeBackPanel } from './WelcomeBackPanel';
  * today's visit.
  */
 export function WelcomeBack() {
-  const [lastSeen, setLastSeen] = useLocalPref('welcomeBack.lastSeen');
+  const [lastSeen, setLastSeen] = useLocalPref('welcomeBack.lastSeen', {
+    deserializer: parseLastSeen,
+  });
   // Decided once, from the visit recorded before this one, so recording
   // today's visit below never flips it.
   const [isVisible, setIsVisible] = useState(() =>

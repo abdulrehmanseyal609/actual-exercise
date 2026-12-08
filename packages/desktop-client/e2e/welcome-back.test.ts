@@ -38,6 +38,14 @@ test.describe('Welcome back panel', () => {
     );
   });
 
+  test('shows after 8 days away when the last visit is stored without JSON quotes', async () => {
+    await welcomeBack.setLastSeenDaysAgo(8, { plain: true });
+
+    await welcomeBack.reopenBudget();
+
+    await expect(welcomeBack.locator).toBeVisible();
+  });
+
   test('does not show on the first open of a budget', async () => {
     await welcomeBack.waitForVisitRecorded();
 

@@ -77,8 +77,10 @@ export class WelcomeBackPanel {
   /**
    * Pretends the last visit was `days` days before the visit the app just
    * recorded (the app's "today"), the way the client's QA tooling does.
+   * The app stores it JSON-quoted; `{ plain: true }` writes a bare
+   * `YYYY-MM-DD`, which QA tooling may do instead.
    */
-  async setLastSeenDaysAgo(days: number) {
+  async setLastSeenDaysAgo(days: number, { plain = false } = {}) {
     const today = await this.waitForVisitRecorded();
     const [year, month, day] = today.split('-').map(Number);
     const lastSeen = new Date(Date.UTC(year, month - 1, day - days))
@@ -86,16 +88,16 @@ export class WelcomeBackPanel {
       .slice(0, 10);
 
     await this.page.evaluate(
-      ({ prefName, value }) => {
+      ({ prefName, value, plain }) => {
         const key = Object.keys(localStorage).find(k =>
           k.endsWith(`-${prefName}`),
         );
         if (!key) {
           throw new Error(`No ${prefName} stored`);
         }
-        localStorage.setItem(key, JSON.stringify(value));
+        localStorage.setItem(key, plain ? value : JSON.stringify(value));
       },
-      { prefName: LAST_SEEN_PREF, value: lastSeen },
+      { prefName: LAST_SEEN_PREF, value: lastSeen, plain },
     );
   }
 
