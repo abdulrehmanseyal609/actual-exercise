@@ -7,6 +7,7 @@ import {
 } from '@actual-app/core/shared/months';
 import { q } from '@actual-app/core/shared/query';
 import type { Query } from '@actual-app/core/shared/query';
+import { uncategorizedTransactionsFilter } from '@actual-app/core/shared/uncategorized';
 import {
   amountToInteger,
   currencyToAmount,
@@ -45,13 +46,15 @@ export function accountFilter(
       return { [`${field}.closed`]: true };
     } else if (accountId === 'uncategorized') {
       return {
-        [`${field}.offbudget`]: false,
-        category: null,
-        is_parent: false,
-        $or: [
+        $and: [
+          uncategorizedTransactionsFilter(),
           {
-            'payee.transfer_acct.offbudget': true,
-            'payee.transfer_acct': null,
+            $or: [
+              {
+                'payee.transfer_acct.offbudget': true,
+                'payee.transfer_acct': null,
+              },
+            ],
           },
         ],
       };
@@ -140,8 +143,5 @@ export function transactionsSearch(
 }
 
 export function uncategorizedTransactions() {
-  return q('transactions').filter({
-    'account.offbudget': false,
-    category: null,
-  });
+  return q('transactions').filter(uncategorizedTransactionsFilter());
 }
