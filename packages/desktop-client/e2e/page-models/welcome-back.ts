@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 
 import { BudgetPage } from './budget-page';
+import { WelcomeBackReviewModal } from './welcome-back-review-modal';
 
 const LAST_SEEN_PREF = 'welcomeBack.lastSeen';
 
@@ -9,6 +10,7 @@ export class WelcomeBackPanel {
   readonly page: Page;
   readonly locator: Locator;
   readonly uncategorizedCount: Locator;
+  readonly reviewButton: Locator;
   readonly overspentSection: Locator;
   readonly overspentCategoryNames: Locator;
   readonly overspentCategoryAmounts: Locator;
@@ -23,6 +25,7 @@ export class WelcomeBackPanel {
     this.uncategorizedCount = this.locator.getByTestId(
       'welcome-back-uncategorized-count',
     );
+    this.reviewButton = this.locator.getByRole('button', { name: 'Review' });
     this.overspentSection = this.locator.getByRole('group', {
       name: 'Overspent this month',
     });
@@ -129,6 +132,14 @@ export class WelcomeBackPanel {
     return this.page.evaluate(
       () => sessionStorage.getItem('e2e-shown-all-caught-up') === 'true',
     );
+  }
+
+  async review() {
+    await this.reviewButton.click();
+
+    const modal = new WelcomeBackReviewModal(this.page);
+    await expect(modal.locator).toBeVisible();
+    return modal;
   }
 
   async dismiss() {

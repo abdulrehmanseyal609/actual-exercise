@@ -154,6 +154,7 @@ test.describe('Welcome back panel', () => {
     await expect(welcomeBack.allCaughtUp).toHaveText("You're all caught up.");
     await expect(welcomeBack.dismissButton).toBeVisible();
     await expect(welcomeBack.uncategorizedCount).toBeHidden();
+    await expect(welcomeBack.reviewButton).toBeHidden();
     await expect(welcomeBack.overspentSection).toBeHidden();
   });
 
@@ -172,7 +173,129 @@ test.describe('Welcome back panel', () => {
     ]);
     expect(await welcomeBack.hasShownAllCaughtUp()).toBe(false);
   });
+
+  test('Review suggests the category a payee usually gets', async () => {
+    await addPayeeWithHistory(page, 'Welcome Back Bakery', [
+      'Food',
+      'Food',
+      'General',
+    ]);
+    await welcomeBack.setLastSeenDaysAgo(8);
+    await welcomeBack.reopenBudget();
+
+    const review = await welcomeBack.review();
+
+    await expect(review.rows).toHaveCount(1);
+    await expect(review.row('Welcome Back Bakery')).toContainText('-12.34');
+    await expect(review.category('Welcome Back Bakery')).toHaveValue('Food');
+  });
+
+  test("Review suggests a matching rule's category", async () => {
+    const payeeId = await addPayeeWithHistory(page, 'Welcome Back Gym', []);
+    await addCategoryRuleForPayee(page, payeeId, 'General');
+    await welcomeBack.setLastSeenDaysAgo(8);
+    await welcomeBack.reopenBudget();
+
+    const review = await welcomeBack.review();
+
+    await expect(review.category('Welcome Back Gym')).toHaveValue('General');
+  });
 });
+
+/**
+ * Adds a payee named `payeeName` with one past transaction per entry in
+ * `categoryNames` (in that category), then one uncategorized transaction of
+ * -12.34 from them. Returns the payee's id.
+ */
+async function addPayeeWithHistory(
+  page: Page,
+  payeeName: string,
+  categoryNames: string[],
+): Promise<string> {
+  return page.evaluate(
+    async ({ payeeName, categoryNames }) => {
+      const $send = (
+        window as unknown as {
+          $send: <T>(type: string, args?: unknown) => Promise<T>;
+        }
+      ).$send;
+      const accounts =
+        await $send<{ id: string; name: string }[]>('accounts-get');
+      const { list: categories } = await $send<{
+        list: { id: string; name: string }[];
+      }>('get-categories');
+      const bankOfAmerica = accounts.find(a => a.name === 'Bank of America');
+      if (!bankOfAmerica) {
+        throw new Error('Missing test account');
+      }
+      const payeeId = await $send<string>('payee-create', { name: payeeName });
+
+      await $send('transactions-batch-update', {
+        added: [
+          ...categoryNames.map((categoryName, i) => {
+            const category = categories.find(c => c.name === categoryName);
+            if (!category) {
+              throw new Error(`Missing test category ${categoryName}`);
+            }
+            return {
+              id: crypto.randomUUID(),
+              account: bankOfAmerica.id,
+              date: `2000-01-${String(i + 1).padStart(2, '0')}`,
+              amount: -1000,
+              payee: payeeId,
+              category: category.id,
+            };
+          }),
+          {
+            id: crypto.randomUUID(),
+            account: bankOfAmerica.id,
+            date: '2000-02-01',
+            amount: -1234,
+            payee: payeeId,
+          },
+        ],
+      });
+      return payeeId;
+    },
+    { payeeName, categoryNames },
+  );
+}
+
+/** Adds a rule that puts every transaction from `payeeId` in `categoryName`. */
+async function addCategoryRuleForPayee(
+  page: Page,
+  payeeId: string,
+  categoryName: string,
+) {
+  await page.evaluate(
+    async ({ payeeId, categoryName }) => {
+      const $send = (
+        window as unknown as {
+          $send: <T>(type: string, args?: unknown) => Promise<T>;
+        }
+      ).$send;
+      const { list: categories } = await $send<{
+        list: { id: string; name: string }[];
+      }>('get-categories');
+      const category = categories.find(c => c.name === categoryName);
+      if (!category) {
+        throw new Error(`Missing test category ${categoryName}`);
+      }
+      const result = await $send<{ error?: unknown }>('rule-add', {
+        stage: null,
+        conditionsOp: 'and',
+        conditions: [{ op: 'is', field: 'payee', value: payeeId, type: 'id' }],
+        actions: [
+          { op: 'set', field: 'category', value: category.id, type: 'id' },
+        ],
+      });
+      if (result.error) {
+        throw new Error(`Could not add rule: ${JSON.stringify(result.error)}`);
+      }
+    },
+    { payeeId, categoryName },
+  );
+}
 
 /**
  * Adds `count` uncategorized transactions plus a transfer between two

@@ -11,6 +11,8 @@ import * as monthUtils from '@actual-app/core/shared/months';
 
 import { useOverspentCategories } from '#hooks/useOverspentCategories';
 import { useSheetValue } from '#hooks/useSheetValue';
+import { pushModal } from '#modals/modalsSlice';
+import { useDispatch } from '#redux';
 import * as bindings from '#spreadsheet/bindings';
 
 import { WelcomeBackOverspent } from './WelcomeBackOverspent';
@@ -21,6 +23,7 @@ type WelcomeBackPanelProps = {
 
 export function WelcomeBackPanel({ onDismiss }: WelcomeBackPanelProps) {
   const { isNarrowWidth } = useResponsive();
+  const dispatch = useDispatch();
   const headingId = useId();
   const uncategorizedCount: number | null = useSheetValue(
     bindings.uncategorizedCount(),
@@ -71,11 +74,27 @@ export function WelcomeBackPanel({ onDismiss }: WelcomeBackPanelProps) {
           <Trans>Welcome back</Trans>
         </Text>
         {uncategorizedCount !== null && uncategorizedCount > 0 && (
-          <Text data-testid="welcome-back-uncategorized-count">
-            <Trans count={uncategorizedCount}>
-              {{ count: uncategorizedCount }} transactions need a category
-            </Trans>
-          </Text>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+            }}
+          >
+            <Text data-testid="welcome-back-uncategorized-count">
+              <Trans count={uncategorizedCount}>
+                {{ count: uncategorizedCount }} transactions need a category
+              </Trans>
+            </Text>
+            <Button
+              onPress={() =>
+                dispatch(pushModal({ modal: { name: 'welcome-back-review' } }))
+              }
+            >
+              <Trans>Review</Trans>
+            </Button>
+          </View>
         )}
         <WelcomeBackOverspent
           categories={overspentCategories}
